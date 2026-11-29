@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="utf-8" />
+  <title>heatmap.nry.me</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- fullscreen button -->
+  <script src='https://api.mapbox.com/mapbox.js/plugins/leaflet-fullscreen/v1.0.1/Leaflet.fullscreen.min.js'></script>
+  <link href='https://api.mapbox.com/mapbox.js/plugins/leaflet-fullscreen/v1.0.1/leaflet.fullscreen.css' rel='stylesheet' />
+
+  <style>
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+      background: #121212;
+      font-family: monospace;
+    }
+
+    #map {
+      height: 100%;
+      background-color: #121212;
+    }
+
+    #hud {
+      display: none;
+      position: absolute;
+      bottom: 24px;
+      left: 12px;
+      z-index: 1000;
+      background: rgba(18, 18, 18, 0.92);
+      color: #e0e0e0;
+      border: 1px solid #444;
+      padding: 8px 12px;
+      border-radius: 4px;
+      font-size: 13px;
+      pointer-events: none;
+    }
+
+    .leaflet-control-layers {
+      background: rgba(24, 24, 24, 0.95) !important;
+      color: #e0e0e0 !important;
+      border: 1px solid #444 !important;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="hud">Zoom: <span id="z-val">12</span> | Tile Size: 512x512 (CRS512) | Basemap: z=0..10 | Global Heatmap: z=0..17
+  </div>
+  <div id="map"></div>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const devParam = params.get('dev');
+    const isDev = params.has('dev') && devParam !== '0' && devParam !== 'false';
+    if (isDev) {
+      document.getElementById('hud').style.display = 'block';
+    }
+
+    const crs512 = L.extend({}, L.CRS.EPSG3857, {
+      scale: (z) => 512 * Math.pow(2, z),
+      zoom: (s) => Math.log(s / 512) / Math.LN2
+    });
+
+    const map = L.map('map', {
+      crs: crs512,
+      center: [39.115, -84.505],
+      zoom: 12,
+      minZoom: 0,
+      maxZoom: 17,
+      maxBounds: [[-85.0511, -180], [85.0511, 180]],
+      maxBoundsViscosity: 1.0
+    });
+
+    const EMPTY_TILE = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
+    const basemap = L.tileLayer(
+      'https://nrooy-heatmap.s3.us-east-2.amazonaws.com/tiles/basemap/{z}/{x}/{y}.png',
+      {
+        tileSize: 512,
+        minZoom: 0,
+        maxNativeZoom: 10,
+        maxZoom: 17,
+        noWrap: true,
+        errorTileUrl: EMPTY_TILE,
+        zIndex: 1,
+        attribution: 'Natural Earth 10m + OSM'
+      }
+    ).addTo(map);
+
+    const bikingLayer = L.tileLayer(
+      'https://nrooy-heatmap.s3.us-east-2.amazonaws.com/tiles/heatmap_biking/{z}/{x}/{y}.png',
+      {
+        tileSize: 512,
+        minZoom: 0,
+        maxNativeZoom: 17,
+        maxZoom: 17,
+        noWrap: true,
+        errorTileUrl: EMPTY_TILE,
+        zIndex: 2
+      }
+    ).addTo(map);
+
+    const footLayer = L.tileLayer(
+      'https://nrooy-heatmap.s3.us-east-2.amazonaws.com/tiles/heatmap_foot/{z}/{x}/{y}.png',
+      {
+        tileSize: 512,
+        minZoom: 0,
+        maxNativeZoom: 17,
+        maxZoom: 17,
+        noWrap: true,
+        errorTileUrl: EMPTY_TILE,
+        zIndex: 2
+      }
+    );
+
+    const kayakLayer = L.tileLayer(
+      'https://nrooy-heatmap.s3.us-east-2.amazonaws.com/tiles/heatmap_kayak/{z}/{x}/{y}.png',
+      {
+        tileSize: 512,
+        minZoom: 0,
+        maxNativeZoom: 17,
+        maxZoom: 17,
+        noWrap: true,
+        errorTileUrl: EMPTY_TILE,
+        zIndex: 2
+      }
+    );
+
+    // add layer switching
+    L.control.layers(
+      {
+        'Bike': bikingLayer,
+        'Foot': footLayer,
+        'Kayak': kayakLayer
+      },
+      null,
+      { collapsed: window.innerWidth < 640 }
+    ).addTo(map);
+
+    // add in the fullscreen button
+    map.addControl(new L.Control.Fullscreen());
+
+    // smoothly fade out the low-zoom basemap across z = 9 -> 12 (CRS512) as high-res OSM details fade in,
+    // preventing over-zoomed blurry state borders/rivers from bleeding through at high zoom.
+    function updateBasemapOpacity() {
+      const z = map.getZoom();
+      document.getElementById('z-val').textContent = z;
+      const bmOpacity = z <= 9 ? 1.0 : (z >= 12 ? 0.0 : (12.0 - z) / 3.0);
+      basemap.setOpacity(bmOpacity);
+    }
+
+    map.on('zoomend', updateBasemapOpacity);
+    updateBasemapOpacity();
+  </script>
+</body>
+
+</html>
